@@ -1,0 +1,7 @@
+store.sqlite3
+store.sqlite3-*
+assets/uploads/
+__pycache__/
+*.pyc
+.env
+*.log
