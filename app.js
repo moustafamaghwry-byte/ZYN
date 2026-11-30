@@ -1,88 +1,592 @@
-let products=[],cart=[],category='All',route={v:'home'},activeProduct=null,selectedSize=null;
-const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const $=s=>document.querySelector(s),money=c=>'LE '+(c/100).toLocaleString('en-EG',{minimumFractionDigits:2});
-const BADGE='<svg viewBox="0 0 12 12"><path d="M6 0 7.3 4.7 12 6 7.3 7.3 6 12 4.7 7.3 0 6 4.7 4.7z"/></svg>';
-function card(p){const off=p.compare_price>p.price?Math.round((1-p.price/p.compare_price)*100):0;return `<article class="product-card ${p.category==='Bundles'?'bundle':''}"><button class="product-photo" data-product="${p.id}" aria-label="View ${esc(p.name)}"><img src="${p.image}" alt="${esc(p.name)}">${off?`<span class="badge">${BADGE}Save ${off}%</span>`:''}</button><div class="card-body"><small>ZYN</small><h3>${esc(p.name)}</h3><div class="price">${p.compare_price>p.price?`<s>${money(p.compare_price)}</s>`:''}<span>${money(p.price)}</span></div><button class="option-button" data-product="${p.id}">Choose options</button></div></article>`;}
+/* ZYN storefront - static build (no server needed) */
+(function () {
+  const D = window.ZYN_DATA;
+  const P = D.products;
+  const CART_KEY = 'zyn_cart_v1';
 
-const BANNERS={Bottoms:'assets/asset-4.jpg',Tops:'assets/asset-5.jpg',Bundles:'assets/asset-3.png',All:'assets/asset-3.png'};let bestTab='Bottoms';
-const TITLES={All:'Products',Bottoms:'Bottoms',Tops:'Tops',Bundles:'Bundles'};
-const flt={in:false,out:false,min:null,max:null};
-const stockOf=p=>p.variants.reduce((s,v)=>s+v.stock,0);
-function filtered(){const q=$('#search').value.toLowerCase();let rows=products.filter(p=>(category==='All'||p.category===category)&&p.name.toLowerCase().includes(q));
- if(flt.in&&!flt.out)rows=rows.filter(p=>stockOf(p)>0);if(flt.out&&!flt.in)rows=rows.filter(p=>stockOf(p)===0);
- if(flt.min!==null)rows=rows.filter(p=>p.price>=flt.min*100);if(flt.max!==null)rows=rows.filter(p=>p.price<=flt.max*100);
- const s=$('#sort').value;if(s==='low')rows.sort((a,b)=>a.price-b.price);else if(s==='high')rows.sort((a,b)=>b.price-a.price);else if(s==='az')rows.sort((a,b)=>a.name.localeCompare(b.name));else if(s==='za')rows.sort((a,b)=>b.name.localeCompare(a.name));else if(s==='new')rows.sort((a,b)=>b.id-a.id);else if(s==='old')rows.sort((a,b)=>a.id-b.id);return rows;}
-function renderCollection(){const rows=filtered();$('#catalogTitle').textContent=TITLES[category];$('#crumb').textContent=TITLES[category];document.title='ZYN | '+TITLES[category];
- const slots={Bottoms:'collection_bottoms',Tops:'collection_tops',Bundles:'collection_bundles'};const live=document.querySelector('[data-slot="'+slots[category]+'"]');$('#collectionBanner').src=live?live.src:BANNERS[category];$('#collectionBanner').hidden=category==='All';
- $('#resultCount').textContent=rows.length+(rows.length===1?' product':' products');$('#fdCount').textContent=$('#resultCount').textContent;
- $('#products').innerHTML=rows.length?rows.map(card).join(''):'<p class="empty">No products found</p>';}
-function renderHome(){document.title='ZYN';const best=products.filter(p=>p.category===bestTab).slice(0,4);$('#bestProducts').innerHTML=best.length?best.map(card).join(''):'<p class="empty">No products in this collection yet.</p>';document.querySelectorAll('[data-best]').forEach(b=>b.classList.toggle('active',b.dataset.best===bestTab));$('#viewAll').setAttribute('href','#'+bestTab.toLowerCase());}
-const SZ=['XS','S','M','L','XL'],szi=s=>SZ.indexOf(s);
-function pairs(p){return p.variants.map(v=>({key:v.size,parts:v.size.split(' / '),stock:v.stock})).sort((a,b)=>{for(let i=0;i<a.parts.length;i++){const d=szi(a.parts[i])-szi(b.parts[i]);if(d)return d;}return 0;});}
-function currentKey(){return activeProduct.options&&activeProduct.options.length>1?selParts.join(' / '):selectedSize;}
-let selParts=[];
-function pickDefault(p){const vs=pairs(p);const n=p.options&&p.options.length>1?p.options.length:1;const first=vs.find(v=>v.stock>0&&v.parts.length===n);selParts=first?first.parts.slice():[];selectedSize=first?first.key:null;}
-function sizeButtons(p){const vs=pairs(p),multi=p.options&&p.options.length>1;if(!multi)return `<p class="pv-size">Size: <span id="sizeLabel">${selectedSize||'Unavailable'}</span></p><div class="sizes">${pairs(p).map(v=>({size:v.key,stock:v.stock})).map(v=>`<button data-size="${v.size}" aria-label="${v.size}${v.stock?'':' sold out'}" class="${v.size===selectedSize?'selected':''} ${v.stock?'':'soldout'}">${v.size}</button>`).join('')}</div>`;
- return p.options.map((lab,i)=>{const vals=[...new Set(vs.map(v=>v.parts[i]))].sort((a,b)=>szi(a)-szi(b));return `<p class="pv-size">${esc(lab.replace(/ size$/,''))} size: <span>${selParts[i]||''}</span></p><div class="sizes">${vals.map(val=>{const trial=selParts.slice();trial[i]=val;const row=vs.find(v=>v.key===trial.join(' / '));const any=vs.some(v=>v.parts[i]===val&&v.stock>0);return `<button data-part="${i}" data-val="${val}" ${!any?'disabled':''} class="${selParts[i]===val?'selected':''}">${val}</button>`;}).join('')}</div>`;}).join('')+`<p class="notice" id="comboNote"></p>`;}
-function renderProduct(id){const p=products.find(x=>x.id===id);const pv=$('#productView');if(!p){pv.innerHTML='<div class="pv-wrap"><p class="empty">Product not found.</p><a class="black-button" href="#home">Back to home</a></div>';return;}
- if(activeProduct!==p||!selectedSize&&!selParts.length){pickDefault(p);}activeProduct=p;document.title='ZYN | '+p.name;const off=p.compare_price>p.price?Math.round((1-p.price/p.compare_price)*100):0;const imgs=[p.image,...(p.gallery||[])];
- const STAR='<svg viewBox="0 0 20 20"><path d="M10 1.5l2.5 5.6 6 .6-4.5 4 1.3 6L10 14.7 4.7 17.7 6 11.7 1.5 7.7l6-.6z"/></svg>',HALF='<svg viewBox="0 0 20 20"><defs><clipPath id="hc"><rect width="10" height="20"/></clipPath></defs><path d="M10 1.5l2.5 5.6 6 .6-4.5 4 1.3 6L10 14.7 4.7 17.7 6 11.7 1.5 7.7l6-.6z" fill="none" stroke="#111" stroke-width="1.2"/><path clip-path="url(#hc)" d="M10 1.5l2.5 5.6 6 .6-4.5 4 1.3 6L10 14.7 4.7 17.7 6 11.7 1.5 7.7l6-.6z"/></svg>';
- const IC={ret:'<svg viewBox="0 0 24 24"><path d="M4 10h11a5 5 0 010 10H9M4 10l4-4M4 10l4 4"/></svg>',chat:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01"/></svg>',lock:'<svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="1"/><path d="M8 10V7a4 4 0 018 0v3M12 14v3"/></svg>',leaf:'<svg viewBox="0 0 24 24"><path d="M5 20c0-8 4-14 15-15 0 10-5 14-12 14M5 20l7-8"/></svg>',truck:'<svg viewBox="0 0 24 24"><path d="M2 6h12v10H2zM14 9h4l3 3v4h-7M6 19a1.5 1.5 0 100-.01M17 19a1.5 1.5 0 100-.01"/></svg>'};
- const REV=[["I’ve tried so many high-end brands, but these are honestly on another level. The fabric feels like a second skin so buttery soft but still holds everything in perfectly. I wore them for a heavy leg day and they didn't budge once!","Malak Mansour"],["Finally, a pair of yoga pants that actually stays up during downward dog! The high waistband is super flattering and doesn't roll down. Plus, they are 100% squat-proof, which is a must for me. So happy with this purchase.","Laila El-Sayed"],["The attention to detail is impressive. The stitching is flat and doesn't irritate my skin, and the color is exactly like the pictures—super vibrant. It’s rare to find this quality locally. I'm obsessed!","Farida"]];
- const rel=(p.name==='Black Leggings'?['Dual Sleeve Top','Burgundy Leggings','Olive Flare Pants','Olive Leggings'].map(n=>products.find(x=>x.name===n)).filter(Boolean):products.filter(x=>x.id!==p.id&&x.category===p.category)).concat(products.filter(x=>x.id!==p.id)).filter((x,k,arr)=>x.id!==p.id&&arr.indexOf(x)===k).slice(0,4);
- const tick='<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10.5"/><path d="M7 12.5l3.5 3.5L17 9"/></svg>',ck='<svg viewBox="0 0 24 24" class="yes"><path d="M4 12.5l5 5L20 6"/></svg>',xx='<svg viewBox="0 0 24 24" class="no"><path d="M5 5l14 14M19 5L5 19"/></svg>';
- pv.innerHTML=`<div class="pv-wrap"><div class="pv-media-wrap"><div class="pv-media" id="pvMedia">${imgs.map((g,i)=>`<img src="${g}" alt="${esc(p.name)}${i?' photo '+(i+1):''}" ${i?'loading="lazy"':''}>`).join('')}</div>${imgs.length>1?`<div class="pv-count" id="pvCount">1 / ${imgs.length}</div><div class="pv-thumbs"><button class="th-nav" data-thumbnav="-1" aria-label="Previous">&#8249;</button><div class="th-row" id="thRow">${imgs.map((g,i)=>`<button class="th ${i?'':'on'}" data-thumb="${i}" aria-label="Photo ${i+1}"><img src="${g}" alt=""></button>`).join('')}</div><button class="th-nav" data-thumbnav="1" aria-label="Next">&#8250;</button></div>`:''}</div><div class="pv-info"><div class="crumbs"><a href="#home">Home</a><span>/</span><b>${esc(p.name)}</b></div><div class="pv-rate"><span class="stars">${STAR.repeat(4)}${HALF}</span><span class="pink">4.8 - 1356 Reviews</span></div><h1>${esc(p.name)}</h1><ul class="pv-points"><li>${IC.ret}100% Satisfaction Guaranteed</li><li>${IC.chat}24/7 Customer Support</li><li>${IC.lock}Trusted by Thousands</li><li>${IC.leaf}Eco-Friendly Packaging</li></ul><div class="pv-price">${p.compare_price>p.price?`<s>${money(p.compare_price)}</s>`:''}<strong>${money(p.price)}</strong>${off?`<span class="redbadge">${BADGE}Save ${off}%</span>`:''}</div><div id="sizeBlock">${sizeButtons(p)}</div><p class="stockline" id="stockLine"></p><div class="stockbar"><i id="stockFill"></i></div><button class="black-wide" id="addToCart"></button><div class="rev"><div class="rev-body" id="revBody"></div><div class="rev-nav"><button data-rev="-1" aria-label="Previous review">&#8249;</button><button data-rev="1" aria-label="Next review">&#8250;</button></div></div><details class="acc"><summary>${IC.truck}<span>Shipping &amp; Return Policy</span><b>&#8964;</b></summary><div><p>ZYN aim to provide the best shopping experience for its customers.</p><ul><li>Exchange available within 14 days of delivery</li><li>Refund available within 7 days of delivery</li><li>Item must be unused and in original condition</li><li>Refunds are processed after the item is inspected</li></ul></div></details><p class="notice">Stock numbers are demo values for this local copy, not your live Shopify stock. Nothing is reserved on the live store.</p></div></div>
- <div class="marq"><div class="marq-in">${'<span>Customer <em class="f1">Support</em> That <em class="f2">Cares</em></span>'.repeat(8)}</div></div>
- <section class="uvt"><h2>Us VS Them</h2><p>Talk about how and why ZYN is better than the others.</p><table><thead><tr><th></th><th>ZYN</th><th>Others</th></tr></thead><tbody>${['Affordability','Quality','Comfort','Durability','Breathable'].map(r=>`<tr><th>${r}</th><td>${ck}</td><td>${xx}</td></tr>`).join('')}</tbody></table></section>
- <section class="iwt"><img src="assets/live/section-DSC_7621.jpg" alt="ZYN fabric detail" loading="lazy"><div><h2>Smooth, Soft, <i>Sensational.</i></h2><ul>${['Smooth, soft, and breathable fabrics.','Attention to every details.','Perfect look!','Premium quality feel.'].map(t=>`<li>${tick}<span>${t}</span></li>`).join('')}</ul></div></section>
- <section class="iwt rev-side"><div><h3>People everywhere are Loving It</h3><ul class="rings"><li><span class="ring" style="--p:90" data-t="90%"></span><span>Agreed that quality of our products have exceeded their expectations.</span></li><li><span class="ring" style="--p:96" data-t="96%"></span><span>Agreed they feel more comfortable when doing any activity or just wearing it at home.</span></li></ul></div><img src="assets/live/section-DSC_7785.jpg" alt="ZYN flare pants" loading="lazy"></section>
- ${rel.length?`<section class="ymal"><h2>You may like</h2><div class="grid-4">${rel.map(card).join('')}</div></section>`:''}`;
- window.revIx=0;const showRev=n=>{revIx=(n+REV.length)%REV.length;$('#revBody').innerHTML=`<div class="rs">★★★★★</div><p>${esc(REV[revIx][0])} - <b>${esc(REV[revIx][1])}</b></p>`;};showRev(0);window.showRev=showRev;
- const m=$('#pvMedia');if(m)m.addEventListener('scroll',()=>{const c=$('#pvCount');if(c)c.textContent=(Math.round(m.scrollLeft/m.clientWidth)+1)+' / '+imgs.length;});stockLine();}
-function stockLine(){const p=activeProduct;if(!p)return;const key=currentKey();const v=p.variants.find(x=>x.size===key);const ok=v&&v.stock>0;if($('#stockLine'))$('#stockLine').classList.toggle('out',!!v&&!ok);if($('#stockLine'))$('#stockLine').textContent=v?(ok?`Currently ${v.stock} item${v.stock===1?' is':'s are'} in stock!`:'Sold out'):'';if($('#stockFill'))$('#stockFill').style.width=(ok?Math.min(100,Math.round(v.stock*100/30)):0)+'%';if($('#stockFill'))$('#stockFill').className=ok&&v.stock<=5?'low':'';const a=$('#addToCart');if(a){a.disabled=!ok;a.textContent=ok?'Add to cart':'Sold out';}const n=$('#comboNote');if(n)n.textContent=v&&!ok?'This combination is sold out in the demo stock. Choose another size.':'';selectedSize=key;}
-function renderPage(k){const pg=PAGES[k];$('#pageView').innerHTML=pg?`<div class="page-wrap"><div class="crumbs"><a href="#home">Home</a><span>/</span><b>${esc(pg.title)}</b></div><h1>${esc(pg.title)}</h1><div class="page-body">${pg.html}</div></div>`:'<div class="page-wrap"><p class="empty">Page not found.</p></div>';document.title='ZYN | '+(pg?pg.title:'');}
-function render(){if(route.v==='home')renderHome();else if(route.v==='collection')renderCollection();else if(route.v==='product')renderProduct(route.id);else if(route.v==='page')renderPage(route.k);}
-function go(){const h=decodeURIComponent(location.hash.slice(1)).toLowerCase();const m=h.match(/^product\/(\d+)$/),pg=h.match(/^page\/(\w+)$/);
- const cols={tops:'Tops',bottoms:'Bottoms',bundles:'Bundles',all:'All'};
- if(m)route={v:'product',id:Number(m[1])};else if(pg)route={v:'page',k:pg[1]};else if(cols[h]){route={v:'collection'};category=cols[h];}else route={v:'home'};
- document.body.dataset.view=route.v;$('#navigation').classList.remove('open');closeFilter();render();window.scrollTo({top:0,behavior:'instant'});}
-window.addEventListener('hashchange',go);
-function openFilter(){$('#filterDrawer').hidden=false;$('#backdrop').hidden=false;$('#fdCount').textContent=$('#resultCount').textContent;}
-function closeFilter(){$('#filterDrawer').hidden=true;$('#backdrop').hidden=true;}
-$('#fdClose').onclick=$('#backdrop').onclick=closeFilter;
-$('#fdApply').onclick=()=>{flt.in=$('#fIn').checked;flt.out=$('#fOut').checked;const a=$('#fMin').value,b=$('#fMax').value;flt.min=a===''?null:Number(a);flt.max=b===''?null:Number(b);render();closeFilter();};
-$('#fdClear').onclick=()=>{$('#fIn').checked=$('#fOut').checked=false;$('#fMin').value=$('#fMax').value='';flt.in=flt.out=false;flt.min=flt.max=null;render();};
-$('#filterBtn').onclick=openFilter;
-document.addEventListener('click',e=>{const b=e.target.closest('[data-product],[data-size],[data-part],[data-close],[data-remove],[data-best]');if(!b)return;
- if(b.dataset.product){location.hash='#product/'+b.dataset.product;}
- if(b.dataset.best){bestTab=b.dataset.best;renderHome();}
- if(b.dataset.size){selectedSize=b.dataset.size;$('#sizeLabel').textContent=selectedSize;document.querySelectorAll('[data-size]').forEach(x=>x.classList.toggle('selected',x.dataset.size===selectedSize));stockLine();}
- if(b.dataset.part!==undefined){const i=Number(b.dataset.part);selParts[i]=b.dataset.val;const vs=pairs(activeProduct);if(!vs.some(v=>v.key===selParts.join(' / ')&&v.stock>0)){const alt=vs.find(v=>v.parts[i]===b.dataset.val&&v.stock>0);if(alt)selParts=alt.parts.slice();}$('#sizeBlock').innerHTML=sizeButtons(activeProduct);stockLine();}
- if(b.dataset.close)$('#'+b.dataset.close).close();
- if(b.dataset.remove!==undefined){cart.splice(Number(b.dataset.remove),1);renderCart();}});
-$('#cartToggle').onclick=()=>{renderCart();$('#cartDialog').showModal();};$('#menuToggle').onclick=()=>$('#navigation').classList.toggle('open');
-$('#sort').onchange=render;$('#search').oninput=()=>{if(route.v!=='collection'){category='All';location.hash='#all';}render();};
-$('#searchToggle').onclick=$('#footSearch').onclick=()=>{$('#searchPanel').hidden=false;$('#search').focus();};
-$('#accountBtn').onclick=()=>{$('#infoTitle').textContent='Log in';$('#infoBody').textContent='Customer accounts are not part of this local preview. Log in does nothing here.';$('#infoDialog').showModal();};
-const tt=$('#toTop');addEventListener('scroll',()=>{tt.hidden=scrollY<400;});tt.onclick=()=>scrollTo({top:0,behavior:'smooth'});
-fetch('/api/products').then(r=>r.json()).then(d=>{products=d;go();}).catch(()=>{document.querySelector('main').insertAdjacentHTML('afterbegin','<p class="empty">Start the local Python server to load the product database. See README.md.</p>');});
+  /* ---------- helpers ---------- */
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const num = (v) => Number(String(v == null ? 0 : v).replace(/,/g, '')) || 0;
+  const money = (v) => 'LE ' + num(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const coll = (h) => D.collections.find((c) => c.handle === h);
+  const href = (p) => '#' + p;
 
-let promo='',promoRes=null,ship={gov:'',sd:false},shipData={zones:[],governorates:[]};
-const payload=()=>({promo:promo||$('#promoInput').value.trim(),governorate:ship.gov||undefined,same_day:ship.sd,items:cart.map(i=>({product_id:i.product_id,size:i.size,quantity:i.quantity}))});
-async function checkPromo(){const typed=$('#promoInput').value.trim();if(!typed&&!ship.gov||!cart.length){promo='';promoRes=null;$('#promoMsg').textContent='';return renderCart(true);}try{const r=await fetch('/api/promo-check',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload(),promo:typed})});const d=await r.json();if(!r.ok){const e=Error(d.error);e.promo=/^Promo/.test(d.error);throw e;}promo=d.code||'';promoRes=d;$('#promoMsg').textContent=d.code?`Code ${d.code} applied: -${money(d.discount)}`:'';}catch(e){if(e.promo||!ship.gov){promo='';}promoRes=null;$('#promoMsg').textContent=e.message;}renderCart(true);}
-async function loadShipping(){try{shipData=await(await fetch('/api/shipping')).json();}catch(e){}const sel=$('#shipGov');sel.innerHTML='<option value="">Choose governorate</option>'+shipData.governorates.map(g=>{const z=shipData.zones.find(z=>z.id===g.zone_id);return `<option value="${esc(g.name)}"${z?'':' disabled'}>${esc(g.name)}${z?'':' (no shipping zone yet)'}</option>`;}).join('');sel.value=ship.gov;}
-function renderCart(keep){const total=cart.reduce((s,i)=>s+i.price*i.quantity,0),count=cart.reduce((s,i)=>s+i.quantity,0);$('#cartCount').textContent=count;$('#cartTitle').textContent='Your Cart – '+count;
- $('#cartItems').innerHTML=cart.length?cart.map((i,n)=>{const sz=i.options&&i.options.length>1?i.options.map((o,k)=>o.replace(/ size$/,'')+': '+i.size.split(' / ')[k]).join('<br>'):'Size: '+esc(i.size),was=i.compare_price>i.price;return `<div class="cart-row"><img src="${i.image}" alt="${esc(i.name)}"><div class="cr-info"><h3>${esc(i.name)}</h3>${i.quantity>1?`<p class="cr-p">${money(i.price)} each</p>`:''}<p class="cr-s">${sz}</p></div><div class="cr-right"><div class="cr-tot"><span>${money(i.price*i.quantity)}</span>${was?`<s>${money(i.compare_price*i.quantity)}</s>`:''}</div><div class="qty"><button data-qty="${n}:-1" aria-label="Less">&minus;</button><span>${i.quantity}</span><button data-qty="${n}:1" aria-label="More">+</button><button data-remove="${n}" aria-label="Remove ${esc(i.name)}" class="trash"><svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg></button></div></div></div>`;}).join(''):'<p class="cd-empty">Your cart is empty.</p>';
- if(!keep&&(promo||ship.gov))setTimeout(checkPromo,0);const z=ship.gov?shipData.zones.find(z=>z.id===(shipData.governorates.find(g=>g.name===ship.gov)||{}).zone_id):null,sdOk=!!(z&&z.same_day_price>0);$('#sdRow').hidden=!sdOk;if(!sdOk)ship.sd=false;$('#shipSameDay').checked=ship.sd;$('#sdPrice').textContent=sdOk?money(z.same_day_price):'';const q=promoRes&&promoRes.shipping!=null?promoRes:null;$('#cartLines').innerHTML=`<div><span>Subtotal</span><span>${money(total)}</span></div>${promoRes&&promo?`<div><span>Promo ${esc(promo)}</span><span>-${money(promoRes.discount)}</span></div>`:''}<div><span>Shipping${q?` (${esc(q.zone)}, insured)`:''}</span><span>${q?money(q.shipping):'Choose a governorate'}</span></div>`;$('#cartTotal').innerHTML=q?money(q.total)+' EGP':(promoRes&&promo?money(promoRes.total):money(total))+' EGP<br><small>+ shipping</small>';$('#demoCheckout').disabled=!cart.length||!ship.gov||!q;}
-document.addEventListener('click',e=>{if(e.target.id!=='addToCart')return;const p=activeProduct,existing=cart.find(i=>i.product_id===p.id&&i.size===selectedSize),stock=p.variants.find(v=>v.size===selectedSize).stock;if(existing&&existing.quantity>=Math.min(stock,10)){e.target.textContent='Demo quantity limit reached';return;}if(existing)existing.quantity++;else cart.push({...p,product_id:p.id,size:selectedSize,quantity:1});renderCart();$('#orderStatus').textContent='';$('#cartDialog').showModal();});
-$('#demoCheckout').onclick=async()=>{const b=$('#demoCheckout');b.disabled=true;$('#orderStatus').textContent='Saving local demo order...';try{const r=await fetch('/api/demo-orders',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload(),promo:promo,customer:{name:$('#cName').value,phone:$('#cPhone').value,email:$('#cEmail').value,address:$('#cAddr').value,address2:$('#cAddr2').value,city:$('#cCity').value,notes:$('#cNotes').value}})});const d=await r.json();if(!r.ok)throw Error(d.error);cart=[];promo='';promoRes=null;['#cNotes'].forEach(k=>$(k).value='');$('#promoInput').value='';$('#promoMsg').textContent='';renderCart();$('#orderStatus').textContent=`${d.id} saved in the local database. Items ${money(d.subtotal)}${d.discount?`, promo ${d.promo} -${money(d.discount)}`:''}, shipping ${money(d.shipping)} (${d.zone}, ${d.governorate}${d.same_day?', same-day rate; no delivery is scheduled':''}), total ${money(d.total)}. No payment, delivery or real order was created.`;products=await(await fetch('/api/products')).json();render();}catch(e){$('#orderStatus').textContent=e.message;b.disabled=false;}};
-fetch('/api/site-images').then(r=>r.json()).then(m=>{document.querySelectorAll('[data-slot]').forEach(i=>{const v=m[i.dataset.slot];if(v)i.src=v;});}).catch(()=>{});
+  const icon = {
+    search: '<svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>',
+    account: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="10" r="3.2"/><path d="M5.8 18.5c1.5-3 4-4 6.2-4s4.7 1 6.2 4"/></svg>',
+    cart: '<svg viewBox="0 0 24 24"><path d="M4 7h16l-1.4 12.2a2 2 0 0 1-2 1.8H7.4a2 2 0 0 1-2-1.8L4 7Z"/><path d="M8.5 7a3.5 3.5 0 0 1 7 0"/></svg>',
+    spark: '<svg viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M6.3 6.3l11.4 11.4M17.7 6.3 6.3 17.7"/></svg>',
+    up: '<svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg>',
+    close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+    check: '<svg viewBox="0 0 24 24"><path d="m4 12.5 5 5L20 6.5"/></svg>',
+    box: '<svg viewBox="0 0 24 24"><path d="M12 3 3.5 7.2v9.6L12 21l8.5-4.2V7.2L12 3Z"/><path d="M3.5 7.2 12 11.4l8.5-4.2M12 11.4V21"/></svg>',
+    sliders: '<svg viewBox="0 0 24 24"><path d="M7 3v18M7 8H4M7 8h3M17 3v18M17 15h-3M17 15h3"/><circle cx="7" cy="8" r="1.6"/><circle cx="17" cy="15" r="1.6"/></svg>',
+    chat: '<svg viewBox="0 0 24 24"><path d="M20 12.5c0 3.6-3.6 6.5-8 6.5-1 0-2-.2-2.9-.5L4 21l1.4-3.6C4.5 16.1 4 14.4 4 12.5 4 8.9 7.6 6 12 6s8 2.9 8 6.5Z"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 13.7-5.6L20 8"/><path d="M20 4v4.5h-4.5"/><path d="M20 12a8 8 0 0 1-13.7 5.6L4 16"/><path d="M4 20v-4.5h4.5"/></svg>',
+    lock: '<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>',
+    leaf: '<svg viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-13 0 9-5 14-14 13Z"/><path d="M5 19c3-5 6-7 10-8"/></svg>',
+    left: '<svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg>',
+    right: '<svg viewBox="0 0 24 24"><path d="m10 6 6 6-6 6"/></svg>',
+    down: '<svg viewBox="0 0 24 24"><path d="m6 10 6 6 6-6"/></svg>',
+    star: '<svg viewBox="0 0 24 24"><path d="m12 3.5 2.7 5.6 6.1.9-4.4 4.3 1 6.1-5.4-2.9-5.4 2.9 1-6.1L3.2 10l6.1-.9L12 3.5Z"/></svg>',
+    fb: '<svg viewBox="0 0 24 24"><path d="M13.5 21v-8h2.7l.4-3.1h-3.1V7.9c0-.9.3-1.5 1.6-1.5h1.6V3.6c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.5-4 4.1v2.3H7.6V13h2.7v8h3.2Z"/></svg>',
+    ig: '<svg viewBox="0 0 24 24"><path d="M12 2.2c-2.7 0-3 0-4.1.1-1 0-1.8.2-2.4.5-.7.2-1.2.6-1.8 1.1-.5.6-.9 1.1-1.1 1.8-.3.6-.4 1.4-.5 2.4C2 9.2 2 9.5 2 12s0 2.8.1 3.9c0 1 .2 1.8.5 2.4.2.7.6 1.2 1.1 1.8.6.5 1.1.9 1.8 1.1.6.3 1.4.4 2.4.5 1.1.1 1.4.1 4.1.1s3 0 4.1-.1c1 0 1.8-.2 2.4-.5.7-.2 1.2-.6 1.8-1.1.5-.6.9-1.1 1.1-1.8.3-.6.4-1.4.5-2.4.1-1.1.1-1.4.1-3.9s0-2.8-.1-3.9c0-1-.2-1.8-.5-2.4-.2-.7-.6-1.2-1.1-1.8-.6-.5-1.1-.9-1.8-1.1-.6-.3-1.4-.4-2.4-.5C15 2.2 14.7 2.2 12 2.2Zm0 1.8c2.7 0 3 0 4 .1.9 0 1.4.2 1.7.3.4.2.7.4 1 .7.3.3.5.6.7 1 .1.3.3.8.3 1.7.1 1 .1 1.3.1 4s0 3-.1 4c0 .9-.2 1.4-.3 1.7-.2.4-.4.7-.7 1-.3.3-.6.5-1 .7-.3.1-.8.3-1.7.3-1 .1-1.3.1-4 .1s-3 0-4-.1c-.9 0-1.4-.2-1.7-.3-.4-.2-.7-.4-1-.7-.3-.3-.5-.6-.7-1-.1-.3-.3-.8-.3-1.7-.1-1-.1-1.3-.1-4s0-3 .1-4c0-.9.2-1.4.3-1.7.2-.4.4-.7.7-1 .3-.3.6-.5 1-.7.3-.1.8-.3 1.7-.3 1-.1 1.3-.1 4-.1Zm0 3.1a4.9 4.9 0 1 0 0 9.8 4.9 4.9 0 0 0 0-9.8Zm0 8.1a3.2 3.2 0 1 1 0-6.4 3.2 3.2 0 0 1 0 6.4Zm6.3-8.3a1.2 1.2 0 1 1-2.4 0 1.2 1.2 0 0 1 2.4 0Z"/></svg>'
+  };
 
-$('#promoApply').onclick=checkPromo;$('#promoInput').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();checkPromo();}};
+  /* ---------- cart ---------- */
+  let cart = [];
+  try { cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); } catch (e) { cart = []; }
+  const saveCart = () => { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) {} paintCount(); };
+  const cartCount = () => cart.reduce((n, i) => n + i.qty, 0);
+  const cartTotal = () => cart.reduce((n, i) => n + i.qty * Number(i.price), 0);
+  function paintCount() {
+    const n = cartCount();
+    const el = $('#cartCount');
+    if (el) { el.textContent = n; el.style.display = n ? 'block' : 'none'; }
+  }
+  function addToCart(handle, variant, qty) {
+    const key = handle + '|' + variant;
+    const found = cart.find((i) => i.handle + '|' + i.variant === key);
+    const price = variantPrice(handle, variant);
+    if (found) found.qty += qty;
+    else cart.push({ handle, variant, qty, price });
+    saveCart();
+    renderDrawer();
+    openDrawer();
+  }
+  function variantPrice(handle, variantTitle) {
+    const p = P[handle];
+    const v = p.variants.find((x) => x.title === variantTitle) || p.variants[0];
+    return v.price;
+  }
 
-document.addEventListener('click',e=>{const t=e.target.closest('[data-thumb],[data-thumbnav],[data-rev]');if(!t)return;const m=$('#pvMedia');if(t.dataset.rev){window.showRev(window.revIx+Number(t.dataset.rev));return;}if(!m)return;const n=m.children.length;let cur=window.matchMedia('(max-width:760px)').matches?Math.round(m.scrollLeft/m.clientWidth):(window.thIx||0);const to=t.dataset.thumb!==undefined?Number(t.dataset.thumb):Math.max(0,Math.min(n-1,cur+Number(t.dataset.thumbnav)));window.thIx=to;if(window.matchMedia('(max-width:760px)').matches)m.scrollTo({left:to*m.clientWidth,behavior:'smooth'});else m.children[to].scrollIntoView({behavior:'smooth',block:'start'});document.querySelectorAll('.th').forEach((x,k)=>x.classList.toggle('on',k===to));});
-document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='pvMedia'){const m=e.target,k=Math.round(m.scrollLeft/m.clientWidth);document.querySelectorAll('.th').forEach((x,n)=>x.classList.toggle('on',n===k));const r=$('#thRow');const th=r&&r.children[k];if(th)r.scrollTo({left:th.offsetLeft-r.clientWidth/2+th.clientWidth/2});}},true);
+  /* ---------- drawer ---------- */
+  function openDrawer() { $('#overlay').classList.add('open'); $('#drawer').classList.add('open'); document.body.style.overflow = 'hidden'; }
+  function closeDrawer() { $('#overlay').classList.remove('open'); $('#drawer').classList.remove('open'); document.body.style.overflow = ''; }
+  function renderDrawer() {
+    const body = $('#drawerBody'), foot = $('#drawerFoot');
+    if (!cart.length) {
+      body.innerHTML = '<div class="drawer-empty"><p>Your cart is empty</p><a class="btn" href="#/collections/bottoms" data-close-drawer>Continue shopping</a></div>';
+      foot.innerHTML = '';
+      return;
+    }
+    body.innerHTML = cart.map((i, n) => {
+      const p = P[i.handle];
+      return `<div class="cart-item">
+        <img src="${esc(p.images[0])}" alt="${esc(p.title)}">
+        <div>
+          <p class="name">${esc(p.title)}</p>
+          <div class="variant">${esc(i.variant)}</div>
+          <div class="qty">
+            <button data-qty="${n}" data-d="-1" aria-label="Decrease">&minus;</button>
+            <span>${i.qty}</span>
+            <button data-qty="${n}" data-d="1" aria-label="Increase">+</button>
+          </div>
+          <div><button class="remove" data-remove="${n}">Remove</button></div>
+        </div>
+        <div class="price">${money(i.qty * Number(i.price))}</div>
+      </div>`;
+    }).join('');
+    foot.innerHTML = `<div class="subtotal"><span>Subtotal</span><span>${money(cartTotal())}</span></div>
+      <p class="drawer-note">Taxes, discounts and shipping calculated at checkout</p>
+      <a class="btn block" href="#/checkout" data-close-drawer>Check out</a>`;
+    $$('[data-qty]', body).forEach((b) => b.addEventListener('click', () => {
+      const n = +b.dataset.qty, d = +b.dataset.d;
+      cart[n].qty += d;
+      if (cart[n].qty < 1) cart.splice(n, 1);
+      saveCart(); renderDrawer();
+    }));
+    $$('[data-remove]', body).forEach((b) => b.addEventListener('click', () => {
+      cart.splice(+b.dataset.remove, 1); saveCart(); renderDrawer();
+    }));
+  }
 
-document.addEventListener('click',e=>{const q=e.target.closest('[data-qty]');if(!q)return;const[n,d]=q.dataset.qty.split(':').map(Number),it=cart[n];if(!it)return;const v=it.variants.find(x=>x.size===it.size),mx=Math.min(v?v.stock:1,10);it.quantity=Math.max(1,Math.min(mx,it.quantity+d));renderCart();});
+  /* ---------- shared bits ---------- */
+  const savePill = (p) => p.save ? `<span class="save-pill">${icon.spark}Save ${p.save}%</span>` : '';
+  const priceLine = (p) => `<div class="price-line">${p.compare ? `<span class="was">${money(p.compare)}</span>` : ''}<span class="now">${money(p.price)}</span></div>`;
 
-$('#shipGov').onchange=e=>{ship.gov=e.target.value;ship.sd=false;checkPromo();};$('#shipSameDay').onchange=e=>{ship.sd=e.target.checked;checkPromo();};loadShipping().then(()=>renderCart(true));
+  function productCard(handle, withVendor) {
+    const p = P[handle];
+    return `<a class="product-card" href="${href('/products/' + p.handle)}">
+      <div class="thumb"><img src="${esc(p.images[0])}" alt="${esc(p.title)}" loading="lazy">${savePill(p)}</div>
+      <h4>${esc(p.title)}</h4>
+      ${withVendor ? '<p class="vendor">Vendor: ZYN</p>' : ''}
+      ${priceLine(p)}
+    </a>`;
+  }
+
+  function trustBadges() {
+    const items = [['box', 'Fast Shipping'], ['sliders', 'Affordable Prices'], ['chat', 'Excellent Customer Service'], ['star', 'Top Quality']];
+    return `<div class="wrap"><div class="trust">${items.map(([i, t]) => `<div class="item">${icon[i]}<span>${t}</span></div>`).join('')}</div></div>`;
+  }
+
+  /* ---------- views ---------- */
+  function viewHome() {
+    const best = (h) => coll(h).products.map((x) => productCard(x)).join('');
+    return `
+    <section class="hero">
+      <picture>
+        <source media="(max-width:720px)" srcset="assets/asset-2.png">
+        <img class="hero-desktop" src="assets/asset-1.png" alt="ZYN - Designed to move with you">
+      </picture>
+    </section>
+
+    <section class="section wrap">
+      <h2 class="section-title">Check Our Collections</h2>
+      <div class="collection-grid">
+        ${['bundles', 'bottoms', 'tops'].map((h) => {
+          const c = coll(h);
+          return `<a class="collection-card" href="${href('/collections/' + c.handle)}">
+            <div class="thumb"><img src="${esc(c.image)}" alt="${esc(c.title)}" loading="lazy"></div>
+            <h3>${esc(c.title)}</h3>
+          </a>`;
+        }).join('')}
+      </div>
+    </section>
+
+    <section class="section wrap">
+      <h2 class="section-title center">Our Best Sellers</h2>
+      <div class="tabs" id="homeTabs">
+        <button class="active" data-tab="bottoms">Bottoms</button>
+        <button data-tab="tops">Tops</button>
+      </div>
+      <div class="card-row row-scroller" id="homeRow">${best('bottoms')}</div>
+      <div class="center-actions">
+        <button class="round-btn" id="toTop" aria-label="Back to top">${icon.up}</button>
+        <a class="btn" href="${href('/collections/bottoms')}" id="viewAll">View all</a>
+      </div>
+    </section>
+
+    <section class="wrap">
+      <div class="trending">
+        <div class="shot"><img src="assets/asset-11.jpg" alt="ZYN outfit" loading="lazy"></div>
+        <div class="shot"><img src="assets/asset-12.jpg" alt="ZYN outfit" loading="lazy"></div>
+        <div class="copy">
+          <h2>Our Trending Pieces</h2>
+          <a class="btn" href="${href('/collections/bottoms')}">Shop All Collections</a>
+        </div>
+      </div>
+    </section>
+
+    ${trustBadges()}`;
+  }
+
+  function viewCollection(handle) {
+    const c = coll(handle);
+    if (!c) return viewNotFound();
+    const items = c.products.slice();
+    const card = (h) => {
+      const p = P[h];
+      return `<div class="ccard">
+        <a class="product-card" href="${href('/products/' + p.handle)}">
+          <div class="thumb"><img src="${esc(p.images[0])}" alt="${esc(p.title)}" loading="lazy">${savePill(p)}</div>
+        </a>
+        <p class="vendor">ZYN</p>
+        <a href="${href('/products/' + p.handle)}"><h4>${esc(p.title)}</h4></a>
+        ${priceLine(p)}
+        <a class="btn block choose-btn" href="${href('/products/' + p.handle)}">Choose options</a>
+      </div>`;
+    };
+    return `
+    <div class="wrap">
+      <div class="crumbs"><a href="#/">Home</a><span>/</span><span>${esc(c.title)}</span></div>
+      <h1 class="page-title">${esc(c.title)}</h1>
+      <div class="collection-bar">
+        <button class="filter-btn" id="filterToggle">
+          <svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+          Filter
+        </button>
+        <div class="bar-right">
+          <label class="sortlab">Sort by:
+            <select id="sortBy">
+              <option value="featured">Best selling</option>
+              <option value="az">Alphabetically, A-Z</option>
+              <option value="za">Alphabetically, Z-A</option>
+              <option value="low">Price, low to high</option>
+              <option value="high">Price, high to low</option>
+            </select>
+          </label>
+          <span class="count" id="prodCount">${items.length} product${items.length === 1 ? '' : 's'}</span>
+        </div>
+      </div>
+      <div class="filters" id="filters">
+        <fieldset>
+          <legend>Availability</legend>
+          <label><input type="checkbox" checked> In stock (${items.length})</label>
+        </fieldset>
+        <fieldset>
+          <legend>Price</legend>
+          <label>From <input type="number" placeholder="0" style="width:80px;margin-left:6px;padding:6px 8px;border:1px solid var(--line);border-radius:4px"></label>
+          <label>To <input type="number" placeholder="1000" style="width:80px;margin-left:6px;padding:6px 8px;border:1px solid var(--line);border-radius:4px"></label>
+        </fieldset>
+      </div>
+      <div class="grid-4" id="collectionGrid">${items.map(card).join('')}</div>
+    </div>`;
+  }
+
+  function viewProduct(handle) {
+    const p = P[handle];
+    if (!p) return viewNotFound();
+    const imgs = p.images;
+    const opt1 = p.optionValues[0] || [];
+    const opt2 = p.optionValues[1] || null;
+    const viewers = 8 + Math.floor(Math.random() * 11);
+    return `
+    <div class="wrap">
+      <div class="product-layout">
+        <div class="gallery">
+          ${imgs.map((s, i) => `<img src="${esc(s)}" alt="${esc(p.title)} image ${i + 1}" ${i ? 'loading="lazy"' : ''}>`).join('')}
+        </div>
+        <div class="pdp-col">
+          <div class="pdp-card">
+            <div class="crumbs"><a href="#/">Home</a><span>/</span><span>${esc(p.title)}</span></div>
+            <div class="rating-line"><span class="stars">★★★★★</span><span class="rev">${esc(p.rating || '4.8')} - ${esc(p.reviews || '1356')} Reviews</span></div>
+            <div class="viewer-note"><span class="pink-dot"></span>${viewers} PEOPLE ARE LOOKING AT THIS!</div>
+            <ul class="perk-list">
+              <li>${icon.refresh}100% Satisfaction Guaranteed</li>
+              <li>${icon.chat}24/7 Customer Support</li>
+              <li>${icon.lock}Trusted by Thousands</li>
+              <li>${icon.leaf}Eco-Friendly Packaging</li>
+            </ul>
+            <h1 class="p-title">${esc(p.title)}</h1>
+            <div class="p-price">
+              ${p.compare ? `<span class="was">${money(p.compare)}</span>` : ''}
+              <span class="now">${money(p.price)}</span>
+              ${p.save ? `<span class="off">${icon.spark}SAVE ${p.save}%</span>` : ''}
+            </div>
+            ${p.desc ? `<div class="rte">${p.desc}</div>` : ''}
+            <div class="opt">
+              <div class="opt-label">${opt2 ? esc(p.options[0]) : 'Size'}: <span id="v1Label"></span></div>
+              <div class="size-row" id="opt1">${opt1.map((v) => `<button class="size" data-v1="${esc(v)}">${esc(v)}</button>`).join('')}</div>
+            </div>
+            ${opt2 ? `<div class="opt"><div class="opt-label">${esc(p.options[1])}: <span id="v2Label"></span></div><div class="size-row" id="opt2">${opt2.map((v) => `<button class="size" data-v2="${esc(v)}">${esc(v)}</button>`).join('')}</div></div>` : ''}
+            <div class="stock" id="stockLine" hidden><span class="green-dot"></span><span id="stockText"></span></div>
+            <div class="stock-bar" id="stockBar" hidden><i></i></div>
+            <div class="add-row"><button class="btn block" id="addBtn" disabled>Add to cart</button></div>
+            <div class="review-card">
+              <div class="review-nav">
+                <button class="round-btn sm" id="revPrev" aria-label="Previous review">${icon.left}</button>
+                <button class="round-btn sm" id="revNext" aria-label="Next review">${icon.right}</button>
+              </div>
+              <div id="reviewBody"></div>
+            </div>
+            <details class="policy-acc">
+              <summary>${icon.box}<span>Shipping &amp; Return Policy</span>${icon.down}</summary>
+              <div>
+                <ul>
+                  <li>Exchange available within 14 days of delivery</li>
+                  <li>Refund available within 7 days of delivery</li>
+                  <li>Item must be unused and in original condition</li>
+                  <li>Refunds are processed after the item is inspected</li>
+                </ul>
+                <a href="${href('/policies/refund-policy')}">View full details</a>
+              </div>
+            </details>
+          </div>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function viewContact() {
+    return `<div class="wrap"><div class="page-body">
+      <h1>Contact</h1>
+      <p>You can contact us through:</p>
+      <p><strong>Via social media:</strong></p>
+      <ul>
+        <li><a href="${esc(D.site.instagram)}" target="_blank" rel="noopener">Instagram</a></li>
+        <li><a href="${esc(D.site.facebook)}" target="_blank" rel="noopener">Facebook</a></li>
+      </ul>
+      <p><strong>Via email:</strong></p>
+      <p><a href="mailto:${esc(D.site.email)}">${esc(D.site.email)}</a></p>
+    </div></div>`;
+  }
+
+  function viewPolicy(which) {
+    const pages = {
+      'refund-policy': { t: 'Exchange &amp; Refund Policy', b: `
+        <p>We want you to be happy with your purchase. ZYN accepts return and exchange requests within 7 days of receiving your order, subject to the following conditions:</p>
+        <ul><li>Items must be unworn, unwashed, and in their original condition.</li>
+        <li>All original tags and packaging must be intact.</li>
+        <li>Items must be free from stains, odors, or damage caused after delivery.</li>
+        <li>Proof of purchase or an order number is required.</li></ul>
+        <h2>How to Request a Return or Exchange</h2>
+        <p>Please contact our customer support team within 7 days of delivery and provide your order number and the reason for your request. Our team will review your request and provide the next steps.</p>
+        <h2>Damaged or Incorrect Items</h2>
+        <p>If you receive a damaged, defective, or incorrect item, please contact us as soon as possible with photos of the product so we can help resolve the issue.</p>
+        <h2>Refunds</h2>
+        <p>Once your returned item has been received and inspected, we will notify you of the refund status. Approved refunds will be processed through the applicable refund method.</p>
+        <h2>Shipping Fees</h2>
+        <p>Return or exchange shipping fees will be communicated before the return is arranged. Where the return is due to our error or a defective item, ZYN will cover the applicable return shipping costs.</p>
+        <h2>Contact Us</h2>
+        <p>For any return or exchange inquiries, please contact us at <a href="mailto:${esc(D.site.email)}">${esc(D.site.email)}</a>.</p>
+        <p>Thank you for choosing ZYN Athleisure.</p>` },
+      'privacy-policy': { t: 'Privacy Policy', b: `
+        <p>This Privacy Policy describes how ZYN collects, uses and discloses your personal information when you visit or make a purchase from this store.</p>
+        <h2>Personal Information We Collect</h2>
+        <p>When you place an order we collect the details you give us: your name, phone number, delivery address, and order details. We also collect basic technical information about your device and browser.</p>
+        <h2>How We Use Your Information</h2>
+        <ul><li>To fulfil your order and arrange delivery.</li><li>To communicate with you about your order, returns and exchanges.</li><li>To improve the store and prevent fraud.</li></ul>
+        <h2>Sharing</h2>
+        <p>We share delivery details with the courier that carries your order. We do not sell your personal information.</p>
+        <h2>Your Rights</h2>
+        <p>You can ask us to access, correct or delete your personal information by contacting <a href="mailto:${esc(D.site.email)}">${esc(D.site.email)}</a>.</p>` },
+      'shipping-returns-policy': { t: 'Shipping &amp; Returns Policy', b: `
+        <h2>Shipping</h2>
+        <p>Orders are prepared and handed to our courier as soon as possible after confirmation. Delivery time and shipping fees depend on your governorate and are confirmed with you before dispatch.</p>
+        <h2>Returns and Exchanges</h2>
+        <ul><li>Exchange available within 14 days of delivery</li><li>Refund available within 7 days of delivery</li><li>Item must be unused and in original condition</li><li>Refunds are processed after the item is inspected</li></ul>
+        <p>To start a return or exchange, contact <a href="mailto:${esc(D.site.email)}">${esc(D.site.email)}</a> with your order number.</p>` }
+    };
+    const p = pages[which] || pages['refund-policy'];
+    return `<div class="wrap"><div class="page-body"><h1>${p.t}</h1>${p.b}</div></div>`;
+  }
+
+  function viewCheckout() {
+    if (!cart.length) {
+      return `<div class="wrap"><div class="page-body"><h1>Your cart is empty</h1><p>Add a piece to your cart to check out.</p><p><a class="btn" href="#/collections/bottoms">Continue shopping</a></p></div></div>`;
+    }
+    return `<div class="wrap">
+      <div class="crumbs"><a href="#/">Home</a><span>/</span><span>Checkout</span></div>
+      <h1 class="page-title">Checkout</h1>
+      <div class="checkout-layout">
+        <form class="form-grid" id="orderForm">
+          <div class="field"><label for="fname">Full name</label><input id="fname" name="name" required></div>
+          <div class="field"><label for="fphone">Phone (WhatsApp)</label><input id="fphone" name="phone" required inputmode="tel"></div>
+          <div class="field"><label for="fgov">Governorate</label><input id="fgov" name="gov" required></div>
+          <div class="field"><label for="faddr">Address</label><textarea id="faddr" name="address" required></textarea></div>
+          <div class="field"><label for="fnote">Notes (optional)</label><textarea id="fnote" name="notes"></textarea></div>
+          <button class="btn block" type="submit">Send order</button>
+          <p class="notice">Orders are sent to ZYN by email for confirmation and payment on delivery. Shipping is calculated with you before dispatch.</p>
+        </form>
+        <aside class="summary">
+          <h3>Order summary</h3>
+          ${cart.map((i) => `<div class="line"><span>${esc(P[i.handle].title)} (${esc(i.variant)}) × ${i.qty}</span><span>${money(i.qty * Number(i.price))}</span></div>`).join('')}
+          <div class="total"><span>Subtotal</span><span>${money(cartTotal())}</span></div>
+          <p class="drawer-note" style="margin-top:10px">Shipping calculated separately</p>
+        </aside>
+      </div>
+    </div>`;
+  }
+
+  function viewNotFound() {
+    return `<div class="wrap"><div class="page-body"><h1>Page not found</h1><p><a href="#/">Back to home</a></p></div></div>`;
+  }
+
+  /* ---------- router ---------- */
+  function route() {
+    const h = (location.hash || '#/').replace(/^#/, '');
+    const parts = h.split('/').filter(Boolean);
+    let html = '', after = null;
+    if (!parts.length) { html = viewHome(); after = wireHome; }
+    else if (parts[0] === 'collections' && parts[1]) { html = viewCollection(parts[1]); after = wireCollection; }
+    else if (parts[0] === 'products' && parts[1]) { html = viewProduct(parts[1]); after = wireProduct; }
+    else if (parts[0] === 'pages' && parts[1] === 'contact') { html = viewContact(); }
+    else if (parts[0] === 'policies' && parts[1]) { html = viewPolicy(parts[1]); }
+    else if (parts[0] === 'checkout') { html = viewCheckout(); after = wireCheckout; }
+    else { html = viewNotFound(); }
+    $('#app').innerHTML = html;
+    window.scrollTo(0, 0);
+    if (after) after();
+  }
+
+  function wireHome() {
+    const row = $('#homeRow');
+    $$('#homeTabs button').forEach((b) => b.addEventListener('click', () => {
+      $$('#homeTabs button').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active');
+      row.innerHTML = coll(b.dataset.tab).products.map((x) => productCard(x)).join('');
+      const v = $('#viewAll');
+      if (v) v.setAttribute('href', href('/collections/' + b.dataset.tab));
+    }));
+    const arrow = $('#toTop');
+    if (arrow) arrow.addEventListener('click', () => {
+      const r = $('#homeRow');
+      r.scrollBy({ left: r.clientWidth * 0.8, behavior: 'smooth' });
+    });
+  }
+
+  function wireCollection() {
+    const grid = $('#collectionGrid');
+    const handle = (location.hash.split('/')[2] || '').split('?')[0];
+    const c = coll(handle);
+    if (!c || !grid) return;
+    const card = (h) => {
+      const p = P[h];
+      return `<div class="ccard">
+        <a class="product-card" href="${href('/products/' + p.handle)}">
+          <div class="thumb"><img src="${esc(p.images[0])}" alt="${esc(p.title)}" loading="lazy">${savePill(p)}</div>
+        </a>
+        <p class="vendor">ZYN</p>
+        <a href="${href('/products/' + p.handle)}"><h4>${esc(p.title)}</h4></a>
+        ${priceLine(p)}
+        <a class="btn block choose-btn" href="${href('/products/' + p.handle)}">Choose options</a>
+      </div>`;
+    };
+    $('#filterToggle').addEventListener('click', () => $('#filters').classList.toggle('open'));
+    $('#sortBy').addEventListener('change', (e) => {
+      let items = c.products.slice();
+      const v = e.target.value;
+      if (v === 'az') items.sort((a, b) => P[a].title.localeCompare(P[b].title));
+      if (v === 'za') items.sort((a, b) => P[b].title.localeCompare(P[a].title));
+      if (v === 'low') items.sort((a, b) => num(P[a].price) - num(P[b].price));
+      if (v === 'high') items.sort((a, b) => num(P[b].price) - num(P[a].price));
+      grid.innerHTML = items.map(card).join('');
+    });
+  }
+
+  const REVIEWS = [
+    { t: "I've tried so many high-end brands, but these are honestly on another level. The fabric feels like a second skin, so buttery soft but still holds everything in perfectly. I wore them for a heavy leg day and they didn't budge once!", w: 'Malak Mansour' },
+    { t: "Finally, a pair of pants that actually stays up during downward dog! The high waistband is super flattering and doesn't roll down. Plus, they are 100% squat-proof, which is a must for me. So happy with this purchase.", w: 'Laila El-Sayed' },
+    { t: "The attention to detail is impressive. The stitching is flat and doesn't irritate my skin, and the color is exactly like the pictures, super vibrant. It's rare to find this quality locally. I'm obsessed!", w: 'Farida' }
+  ];
+
+  function wireProduct() {
+    const handle = (location.hash.split('/')[2] || '').split('?')[0];
+    const p = P[handle];
+    if (!p) return;
+    const has2 = !!(p.optionValues[1] && p.optionValues[1].length);
+    let v1 = null, v2 = has2 ? null : undefined;
+    const stock = $('#stockLine'), stockText = $('#stockText'), stockBar = $('#stockBar'), add = $('#addBtn');
+    const l1 = $('#v1Label'), l2 = $('#v2Label');
+
+    function currentVariant() {
+      if (!v1) return null;
+      if (has2 && !v2) return null;
+      const title = has2 ? v1 + ' / ' + v2 : v1;
+      return p.variants.find((v) => v.title === title) || null;
+    }
+    function refresh() {
+      if (l1) l1.textContent = v1 || '';
+      if (l2) l2.textContent = v2 || '';
+      const v = currentVariant();
+      if (!v) {
+        stock.hidden = false; stockBar.hidden = !p.stock;
+        stockText.textContent = p.stock ? `CURRENTLY ${p.stock} ITEMS ARE IN STOCK!` : 'IN STOCK - READY TO SHIP';
+        add.disabled = true; add.textContent = 'Add to cart'; return;
+      }
+      if (!v.available) {
+        stock.hidden = false; stockBar.hidden = true;
+        stockText.textContent = 'SOLD OUT IN THIS SIZE';
+        add.disabled = true; add.textContent = 'Sold out'; return;
+      }
+      stock.hidden = false;
+      stockText.textContent = p.stock ? `CURRENTLY ${p.stock} ITEMS ARE IN STOCK!` : 'IN STOCK - READY TO SHIP';
+      stockBar.hidden = !p.stock;
+      if (p.stock) {
+        const pct = Math.max(8, Math.min(100, Math.round(Number(p.stock) / 60 * 100)));
+        stockBar.querySelector('i').style.width = pct + '%';
+      }
+      add.disabled = false; add.textContent = 'Add to cart';
+    }
+    $$('#opt1 .size').forEach((b) => {
+      const v = p.variants.find((x) => x.title === (has2 ? b.dataset.v1 + ' / ' + (p.optionValues[1][0] || '') : b.dataset.v1));
+      if (v && !v.available) b.classList.add('sold');
+      b.addEventListener('click', () => {
+        $$('#opt1 .size').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active'); v1 = b.dataset.v1; refresh();
+      });
+    });
+    if (has2) $$('#opt2 .size').forEach((b) => b.addEventListener('click', () => {
+      $$('#opt2 .size').forEach((x) => x.classList.remove('active'));
+      b.classList.add('active'); v2 = b.dataset.v2; refresh();
+    }));
+    add.addEventListener('click', () => {
+      const v = currentVariant();
+      if (!v || !v.available) return;
+      addToCart(p.handle, v.title, 1);
+    });
+
+    // preselect the first available size combination, like the live store
+    const firstOk = p.variants.find((v) => v.available) || p.variants[0];
+    if (firstOk) {
+      v1 = firstOk.o1;
+      if (has2) v2 = firstOk.o2;
+      $$('#opt1 .size').forEach((b) => b.classList.toggle('active', b.dataset.v1 === v1));
+      if (has2) $$('#opt2 .size').forEach((b) => b.classList.toggle('active', b.dataset.v2 === v2));
+    }
+    refresh();
+
+    // review carousel
+    let ri = 0;
+    const body = $('#reviewBody');
+    function paintReview() {
+      const r = REVIEWS[ri % REVIEWS.length];
+      body.innerHTML = `<div class="stars">★★★★★</div><p>${esc(r.t)} <strong>- ${esc(r.w)}</strong></p>`;
+    }
+    if (body) {
+      paintReview();
+      $('#revPrev').addEventListener('click', () => { ri--; paintReview(); });
+      $('#revNext').addEventListener('click', () => { ri++; paintReview(); });
+    }
+  }
+
+  function wireCheckout() {
+    const form = $('#orderForm');
+    if (!form) return;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const f = new FormData(form);
+      const lines = cart.map((i) => `- ${P[i.handle].title} (${i.variant}) x${i.qty} = ${money(i.qty * Number(i.price))}`).join('\n');
+      const body = [
+        'New order from the ZYN website', '',
+        'Name: ' + (f.get('name') || ''),
+        'Phone: ' + (f.get('phone') || ''),
+        'Governorate: ' + (f.get('gov') || ''),
+        'Address: ' + (f.get('address') || ''),
+        'Notes: ' + (f.get('notes') || ''), '',
+        'Items:', lines, '', 'Subtotal: ' + money(cartTotal())
+      ].join('\n');
+      const mailto = 'mailto:' + D.site.email + '?subject=' + encodeURIComponent('ZYN order') + '&body=' + encodeURIComponent(body);
+      window.location.href = mailto;
+      toast('Opening your email app to send the order');
+    });
+  }
+
+  /* ---------- toast ---------- */
+  let toastTimer;
+  function toast(msg) {
+    let t = $('#toast');
+    if (!t) { t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  /* ---------- search ---------- */
+  function wireSearch() {
+    const panel = $('#searchPanel'), input = $('#search'), results = $('#searchResults');
+    $('#searchToggle').addEventListener('click', () => {
+      panel.hidden = !panel.hidden;
+      if (!panel.hidden) input.focus();
+    });
+    input.addEventListener('input', () => {
+      const q = input.value.trim().toLowerCase();
+      if (!q) { results.innerHTML = ''; return; }
+      const hits = Object.values(P).filter((p) => p.title.toLowerCase().includes(q));
+      results.innerHTML = hits.length
+        ? hits.map((p) => `<a class="search-hit" href="${href('/products/' + p.handle)}"><img src="${esc(p.images[0])}" alt=""><span>${esc(p.title)}<br><small>${money(p.price)}</small></span></a>`).join('')
+        : '<p class="search-empty">No products found.</p>';
+    });
+    results.addEventListener('click', (e) => { if (e.target.closest('a')) { panel.hidden = true; } });
+  }
+
+  /* ---------- boot ---------- */
+  document.addEventListener('DOMContentLoaded', () => {
+    paintCount();
+    renderDrawer();
+    wireSearch();
+    $('#cartToggle').addEventListener('click', openDrawer);
+    $('#drawerClose').addEventListener('click', closeDrawer);
+    $('#overlay').addEventListener('click', closeDrawer);
+    $('#menuToggle').addEventListener('click', () => $('#navigation').classList.toggle('open'));
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('[data-close-drawer]')) { closeDrawer(); }
+      if (e.target.closest('.nav-main a')) { $('#navigation').classList.remove('open'); }
+    });
+    window.addEventListener('hashchange', route);
+    route();
+  });
+})();
