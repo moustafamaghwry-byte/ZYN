@@ -129,7 +129,7 @@
     <section class="hero">
       <picture>
         <source media="(max-width:720px)" srcset="assets/asset-2.png">
-        <img class="hero-desktop" src="assets/asset-1.png" alt="ZYN - Designed to move with you">
+        <img src="assets/asset-1.png" alt="ZYN - Designed to move with you">
       </picture>
     </section>
 
